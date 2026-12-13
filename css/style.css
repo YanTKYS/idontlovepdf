@@ -119,6 +119,13 @@ body {
   background: #17395a;
 }
 
+/* ファイル選択欄そのものは見えないため、フォーカスはボタン側に示す
+   （道のりの「PDFを選び直す」から移った場合も、どこにいるか分かるようにする）。 */
+.picker:has(#pdf-input:focus-visible) .picker__button {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
 .picker.is-busy .picker__button {
   cursor: progress;
 }
@@ -161,6 +168,420 @@ body {
 .state.is-waiting .state__value { color: var(--warn); }
 .state.is-ok .state__value      { color: var(--ok); }
 .state.is-ng .state__value      { color: var(--no); }
+
+/* ---------------------------------------------------------------- 道のり */
+/* 糸満意匠室「荒崎の先端」（itoman-arasaki-ui v0.2.0、MIT License、
+   Copyright (c) 2026 YanTKYS）の考え方による。
+   この部分だけに基準色を使い、画面全体の配色（--accent等）は変えない。
+   状態は色だけでなく「現在」「到達済み」等の文字でも示す。
+   実線＝今の状態で確かめられる通過区間、点線＝まだ到達していない区間。
+   終点（保存）は橙の岬形で示す。 */
+
+.route {
+  --route-main:  #1d5c57;
+  --route-ink:   #222b2a;
+  --route-ground:#e6ece8;
+  --route-cape:  #d46a3a;
+  --route-cape-ink: #9c4320;
+  --route-faint: #6b7d79;
+  --route-mark:  30px;
+
+  margin-top: 12px;
+  padding: 8px 14px;
+  background: var(--route-ground);
+  border: 1px solid #c3d1cb;
+  border-radius: 4px;
+  color: var(--route-ink);
+}
+
+.route__title {
+  margin: 0;
+  font-family: "BIZ UDPMincho", "BIZ UDMincho", "Yu Mincho", "YuMincho", "Hiragino Mincho ProN", "Noto Serif JP", "MS PMincho", serif;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--route-main);
+}
+
+/* 常に見える要約：見出し・小さな道筋の印・現在地と理由を、広い画面では1行に、
+   狭い画面では折り返して収める。
+   作業領域（検索・置換・プレビュー）を押し下げないことを優先する。 */
+.route__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+}
+
+.route__track {
+  display: inline-flex;
+  align-items: center;
+}
+
+.route__dot {
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--route-main);
+  border-radius: 50%;
+  background: #ffffff;
+}
+
+.route__dot.is-reached   { background: var(--route-main); }
+.route__dot.is-locked    { border: 2px dashed var(--route-faint); }
+.route__dot.is-blocked   { border-color: var(--no); background: var(--no-bg); }
+
+.route__dot.is-current {
+  width: 14px;
+  height: 14px;
+  margin: 0 3px;
+  box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px var(--route-main);
+}
+
+.route__dot.is-current.is-blocked {
+  box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px var(--no);
+}
+
+.route__dot--end,
+.route__dot--end.is-current {
+  width: 16px;
+  height: 12px;
+  border: 0;
+  border-radius: 0;
+  background: #f0b89c;
+  clip-path: polygon(0 0, 55% 12%, 100% 50%, 55% 88%, 0 100%);
+}
+
+.route__dot--end.is-requested { background: var(--route-cape); }
+
+.route__leg {
+  flex: 0 0 auto;
+  width: 18px;
+  margin: 0 3px;
+  border-top: 2px solid var(--route-main);
+}
+
+.route__leg.is-dotted {
+  border-top: 2px dashed var(--route-faint);
+}
+
+.route__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  flex: 1 1 24em;
+  gap: 2px 8px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.route__summary .route__note {
+  display: inline;
+}
+
+.route__summary.is-blocked .route__here   { background: var(--no); }
+.route__summary.is-blocked .route__status,
+.route__summary.is-blocked .route__note   { color: var(--no); font-weight: 700; }
+.route__summary.is-locked .route__status  { color: #4f5d5a; font-weight: 400; }
+.route__summary.is-requested .route__status { color: var(--route-cape-ink); }
+
+.route__summary .route__fix {
+  margin-top: 0;
+  padding: 0 10px;
+}
+
+.route__summary.is-blocked .route__fix {
+  border-color: var(--no);
+  color: var(--no);
+}
+
+.route__next {
+  color: #3d4a48;
+}
+
+/* 詳細：全地点の状態・理由・修正先。必要なときだけ開く。 */
+.route__detail {
+  margin-top: 2px;
+}
+
+.route__detail > summary {
+  width: max-content;
+  max-width: 100%;
+  color: var(--route-main);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.route__detail > summary:focus-visible {
+  outline: 3px solid var(--route-ink);
+  outline-offset: 2px;
+}
+
+.route__detail[open] > summary {
+  margin-bottom: 4px;
+}
+
+.route__lead {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: #3d4a48;
+}
+
+.route__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* 狭幅：順序を保って縦に並べる。区間の線は各地点の印から下へ引く。 */
+.route__point {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--route-mark) minmax(0, 1fr);
+  column-gap: 12px;
+  padding-bottom: 14px;
+}
+
+.route__point:last-child {
+  padding-bottom: 0;
+}
+
+.route__point > :not(.route__mark) {
+  grid-column: 2;
+}
+
+.route__point::after {
+  content: "";
+  position: absolute;
+  left: calc(var(--route-mark) / 2 - 1.5px);
+  top: calc(var(--route-mark) + 2px);
+  bottom: -4px;
+  border-left: 3px solid var(--route-main);
+}
+
+.route__point[data-leg-out="dotted"]::after {
+  border-left: 2px dashed var(--route-faint);
+  left: calc(var(--route-mark) / 2 - 1px);
+}
+
+.route__point[data-leg-out="none"]::after {
+  display: none;
+}
+
+/* 印：到達済み＝塗り、進める＝実線の輪、まだ進めない＝点線の輪、進めない＝赤い輪。
+   現在地は大きくし、「現在」の文字を添える。 */
+.route__mark {
+  grid-column: 1;
+  grid-row: 1 / span 3;
+  justify-self: center;
+  align-self: start;
+  width: 18px;
+  height: 18px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 3px solid var(--route-main);
+  box-sizing: border-box;
+}
+
+.route__point.is-reached .route__mark {
+  background: var(--route-main);
+}
+
+.route__point.is-locked .route__mark {
+  border: 2px dashed var(--route-faint);
+}
+
+.route__point.is-blocked .route__mark {
+  border-color: var(--no);
+  background: var(--no-bg);
+}
+
+.route__point.is-busy .route__mark {
+  border-style: double;
+  border-width: 4px;
+}
+
+.route__point.is-current .route__mark {
+  width: var(--route-mark);
+  height: var(--route-mark);
+  margin-top: 0;
+  border-width: 4px;
+  box-shadow: 0 0 0 3px #ffffff, 0 0 0 5px var(--route-main);
+}
+
+.route__point.is-current.is-blocked .route__mark {
+  box-shadow: 0 0 0 3px #ffffff, 0 0 0 5px var(--no);
+}
+
+/* 終点：橙の岬形。保存操作済みのときだけ濃く塗り、それ以外は淡い岬形に
+   橙の縁を付ける（状態は「保存操作済み」等の文字でも示す）。 */
+.route__point--end .route__mark,
+.route__point--end.is-current .route__mark {
+  position: relative;
+  width: var(--route-mark);
+  height: 22px;
+  margin-top: 4px;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--route-cape);
+  clip-path: polygon(0 0, 55% 12%, 100% 50%, 55% 88%, 0 100%);
+}
+
+.route__point--end:not(.is-requested) .route__mark::after {
+  content: "";
+  position: absolute;
+  inset: 3px 6px 3px 3px;
+  background: #fbe9e0;
+  clip-path: polygon(0 0, 55% 12%, 100% 50%, 55% 88%, 0 100%);
+}
+
+.route__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+}
+
+.route__name {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.route__here {
+  padding: 0 8px;
+  background: var(--route-main);
+  border-radius: 999px;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.7;
+}
+
+.route__point.is-current.is-blocked .route__here {
+  background: var(--no);
+}
+
+.route__status {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--route-main);
+}
+
+.route__point.is-locked .route__status  { color: #4f5d5a; font-weight: 400; }
+.route__point.is-blocked .route__status { color: var(--no); }
+.route__point.is-requested .route__status { color: var(--route-cape-ink); }
+
+.route__note {
+  display: block;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #3d4a48;
+  word-break: break-all;
+}
+
+.route__point.is-blocked .route__note {
+  color: var(--no);
+  font-weight: 700;
+}
+
+.route__fix {
+  justify-self: start;
+  margin-top: 4px;
+  padding: 2px 12px;
+  background: #ffffff;
+  border: 1px solid var(--route-main);
+  border-radius: 4px;
+  color: var(--route-main);
+  font-size: 13px;
+  font-family: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.route__point.is-blocked .route__fix {
+  border-color: var(--no);
+  color: var(--no);
+}
+
+.route__fix:hover {
+  background: #f3f7f5;
+}
+
+.route__fix:focus-visible {
+  outline: 3px solid var(--route-ink);
+  outline-offset: 2px;
+}
+
+/* 中間幅以上：横一列に並べる。区間の線は前の地点の印から自分の印までを引く
+   （列幅をそろえているため、幅の100%で前の地点の印まで届く）。 */
+@media (min-width: 760px) {
+  .route__list {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .route__point {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    padding: calc(var(--route-mark) + 8px) 12px 0 0;
+  }
+
+  .route__point > :not(.route__mark) {
+    grid-column: auto;
+  }
+
+  .route__mark,
+  .route__point.is-current .route__mark,
+  .route__point--end .route__mark,
+  .route__point--end.is-current .route__mark {
+    position: absolute;
+    top: calc((var(--route-mark) - 18px) / 2);
+    left: calc((var(--route-mark) - 18px) / 2);
+    margin: 0;
+  }
+
+  .route__point.is-current .route__mark {
+    top: 0;
+    left: 0;
+  }
+
+  .route__point--end .route__mark,
+  .route__point--end.is-current .route__mark {
+    top: 4px;
+    left: 0;
+  }
+
+  .route__point::after {
+    display: none;
+  }
+
+  .route__point::before {
+    content: "";
+    position: absolute;
+    top: calc(var(--route-mark) / 2 - 1.5px);
+    left: calc(-100% + var(--route-mark) + 4px);
+    width: calc(100% - var(--route-mark) - 8px);
+    border-top: 3px solid var(--route-main);
+  }
+
+  .route__point[data-leg-in="dotted"]::before {
+    top: calc(var(--route-mark) / 2 - 1px);
+    border-top: 2px dashed var(--route-faint);
+  }
+
+  .route__point[data-leg-in="none"]::before {
+    display: none;
+  }
+
+  .route__fix {
+    align-self: flex-start;
+    padding: 2px 8px;
+  }
+}
 
 /* ---------------------------------------------------------------- 結果 */
 

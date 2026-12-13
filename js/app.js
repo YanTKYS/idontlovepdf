@@ -73,7 +73,8 @@ const elements = {
   debugChanges:    document.getElementById("debug-changes"),
   debugState:      document.getElementById("debug-state"),
   debugFont:       document.getElementById("debug-font"),
-  debugMode:       document.getElementById("debug-mode")
+  debugMode:       document.getElementById("debug-mode"),
+  routeList:       document.getElementById("route-list")
 };
 
 /* ------------------------------------------------------------ 画面の状態 */
@@ -120,6 +121,7 @@ function updateControls() {
   elements.searchSubmit.disabled = busy || elements.searchInput.value.length === 0;
   elements.replaceSubmit.disabled = busy || selectedIndex < 0;
   elements.saveButton.disabled = busy || changeCount === 0;
+  renderRoute();
 }
 
 const counter = (value) => value.toLocaleString("ja-JP");
@@ -284,6 +286,7 @@ function errorMessage(error) {
 /* ------------------------------------------------------------ 画面の更新 */
 
 function hidePanels() {
+  routeIssue = null;
   elements.password.hidden = true;
   elements.error.hidden = true;
   elements.errorCharacters.hidden = true;
@@ -311,6 +314,9 @@ function showError(kind, error, characters) {
   elements.errorCharacters.hidden = listed.length === 0;
 
   elements.error.hidden = false;
+
+  // 道のりでは、この操作をした地点に「進めない理由」として同じ見出しを添える。
+  routeIssue = { point: activePoint, kind };
 }
 
 function showPasswordPrompt(kind, error) {
@@ -477,6 +483,7 @@ function resetDocument(name) {
   lastSearchedQuery = null;
   changeCount = 0;
   changeLog = [];
+  lastSavedBytes = null;
   releaseObjectUrl();
   releasePreviewUrls();
 
@@ -508,6 +515,8 @@ function nextFrame() {
 }
 
 async function loadFile(file) {
+  activePoint = "open";
+  herePoint = "open";
   hidePanels();
   resetDocument(file.name);
   setState("busy");
@@ -552,6 +561,7 @@ async function loadFile(file) {
 
 // `password` は引数として受け取るだけで、保存も再利用もしない。
 async function extractText(password) {
+  activePoint = "open";
   setState("busy");
   elements.resultLoad.textContent = "処理中…";
   await nextFrame();
@@ -667,6 +677,8 @@ function showPreview(side) {
     const target = url + PREVIEW_VIEW;
     if (elements.previewViewer.src !== target) elements.previewViewer.src = target;
   }
+
+  renderRoute();
 }
 
 /* ---------------------------------------------------------------- 検索 */
@@ -770,6 +782,8 @@ async function performSearch(query) {
 
 async function runSearch() {
   const query = elements.searchInput.value;
+  activePoint = "search";
+  herePoint = "search";
   clearReplaceNotice();
   hidePanels();
 
@@ -850,6 +864,8 @@ async function replaceSelected() {
   const chosen = matches[targetIndex];
   const replacement = elements.replaceInput.value;
 
+  activePoint = "replace";
+  herePoint = "replace";
   hidePanels();
   clearReplaceNotice();
 
@@ -858,6 +874,7 @@ async function replaceSelected() {
   if (replacement === chosen.text) {
     elements.editNotice.textContent = "置換前と置換後が同じです。変更していません。";
     elements.editNotice.hidden = false;
+    renderRoute();
     return;
   }
 
@@ -966,6 +983,8 @@ async function saveEdited() {
   const bytes = currentBytes;
   const name = fileName;
 
+  activePoint = "save";
+  herePoint = "save";
   hidePanels();
   setState("busy");
   await nextFrame();
@@ -994,8 +1013,329 @@ async function saveEdited() {
   // 次の保存時とページ離脱時にも解放するため、URLは1本以上たまらない。
   objectUrlTimer = setTimeout(releaseObjectUrl, 60000);
 
+  // 確認できるのは「開き直せるPDFのダウンロードを開始した」ところまで。
+  // 保存先へ実際に書き込まれたかは、ブラウザの外のことなので確認できない。
+  lastSavedBytes = bytes;
   setState("ok");
 }
+
+/* ---------------------------------------------------------------- 道のり */
+
+// 糸満意匠室「荒崎の先端」（itoman-arasaki-ui v0.2.0、MIT License、
+// Copyright (c) 2026 YanTKYS）の考え方を、この画面へ局所的に当てはめたもの。
+//
+// PDFを開く → 検索 → 1件を選ぶ → 置換 → プレビュー → 保存（終点）の各地点に、
+// 「現在」「到達済み」「進める」「まだ進めない」「進めない（理由）」を示す。
+//
+// 方針:
+//   - 各地点の状態は、その時点で画面・編集状態から確かめられる事実だけで決める。
+//     操作の履歴や地点の並び順から、過去の通過や滞留理由を推定しない。
+//     検索と置換は繰り返せるため、「置換は反映済み・次の箇所はまだ選んでいない」
+//     のように、並びどおりでない状態もそのまま示す。
+//   - 「進めない」理由は、既存のエラー区分（ERROR_KINDS）の見出しをそのまま使う。
+//     新しい判定・業務上の状態は作らない。置換できるかどうかの判断もしない。
+//   - 置換の成功（編集中PDFへの反映）と、プレビューへの表示と、保存操作は分けて示す。
+//     保存は「ダウンロードを開始した」までしか確認できないため、そこまでを示す。
+//   - 地点から戻る操作は、既存の入力欄・ボタンへフォーカスを移すだけ。値は変えない。
+
+// 最後に利用者が操作した地点（今いる地点）。
+let herePoint = "open";
+// 実行中・直前に実行した処理の地点。エラーをどの地点の理由として示すかに使う。
+let activePoint = "open";
+// 直前の処理が既存のエラー表示で止まった地点と、その区分。
+let routeIssue = null;
+// 最後にダウンロードを開始したPDF（currentBytes と同じなら、その版を保存操作済み）。
+let lastSavedBytes = null;
+
+const ROUTE_POINTS = [
+  { id: "open",    name: "PDFを開く" },
+  { id: "search",  name: "文字を検索" },
+  { id: "select",  name: "1件を選ぶ" },
+  { id: "replace", name: "置換する" },
+  { id: "preview", name: "プレビューで見る" },
+  { id: "save",    name: "編集済みPDFを保存", end: true }
+];
+
+// 状態は色だけでなく、必ず文字でも示す。
+const ROUTE_STATUS = {
+  reached:   "到達済み",
+  open:      "進める",
+  locked:    "まだ進めない",
+  blocked:   "進めない",
+  busy:      "処理中",
+  requested: "保存操作済み"
+};
+
+// 修正先（既存の入力欄・ボタン）。
+const ROUTE_TARGETS = {
+  choose:   { label: "PDFを選ぶ",         element: () => elements.fileInput },
+  file:     { label: "PDFを選び直す",     element: () => elements.fileInput },
+  password: { label: "パスワード欄へ",     element: () => elements.passwordInput },
+  search:   { label: "検索欄へ",           element: () => elements.searchInput },
+  results:  { label: "検索結果へ",         element: () =>
+    elements.resultsList.querySelector(".results__radio:checked")
+    ?? elements.resultsList.querySelector(".results__radio") },
+  replace:  { label: "置き換える文字へ",   element: () => elements.replaceInput },
+  current:  { label: "「編集中」を表示",   element: () => elements.previewCurrent },
+  open:     { label: "別タブで開く",       element: () => elements.previewOpen },
+  save:     { label: "保存ボタンへ",       element: () => elements.saveButton }
+};
+
+// エラー区分ごとの修正先。既存の案内文が促している操作に合わせる。
+// 対応表に無い区分（保存できないPDF、編集用フォントの配置等）は、この画面の中では
+// 直せないため、修正先を示さない。
+const ROUTE_FIX_BY_KIND = {
+  open: {
+    "password-required": "password",
+    "password-wrong": "password",
+    "not-pdf": "file",
+    unsupported: "file",
+    broken: "file",
+    other: "file"
+  },
+  search: {
+    "empty-query": "search",
+    "changed-under-us": "search",
+    other: "search"
+  },
+  replace: {
+    "char-unsupported": "replace",
+    "length-change-unsupported": "replace",
+    "replace-unsafe": "results",
+    "mixed-font-unsupported": "results",
+    "changed-under-us": "search",
+    "requires-reopen": "save",
+    other: "replace"
+  },
+  save: {
+    broken: "save",
+    other: "save"
+  }
+};
+
+// 利用者が修正先の欄を直したら、直前の理由は外して到達可否を評価し直す。
+// （エラー表示そのものは、これまでどおり次の操作まで残る。）
+function reviseRouteIssue(target) {
+  if (!routeIssue || routeIssue.revised) return;
+  if (ROUTE_FIX_BY_KIND[routeIssue.point]?.[routeIssue.kind] === target) {
+    routeIssue.revised = true;
+  }
+}
+
+function issueAt(point) {
+  if (!routeIssue || routeIssue.revised || routeIssue.point !== point) return null;
+  const kind = routeIssue.kind;
+  return {
+    status: "blocked",
+    note: ERROR_KINDS[kind].title,
+    fix: ROUTE_FIX_BY_KIND[point]?.[kind] ?? null
+  };
+}
+
+function routeState(point) {
+  const busy = uiState === "busy";
+  const loaded = editor !== null && !elements.workspace.hidden;
+  const searched = loaded && lastSearchedQuery !== null;
+
+  if (busy && activePoint === point) {
+    return { status: "busy", note: "処理しています。しばらくお待ちください" };
+  }
+
+  switch (point) {
+    case "open": {
+      if (uiState === "waiting") {
+        return {
+          status: "blocked",
+          note: routeIssue && routeIssue.kind === "password-wrong"
+            ? ERROR_KINDS["password-wrong"].title
+            : "パスワードの入力を待っています",
+          fix: "password"
+        };
+      }
+      const issue = issueAt("open");
+      if (issue) return issue;
+      if (loaded) return { status: "reached", note: `${fileName} を開いています` };
+      if (fallbackFonts === null) return { status: "locked", note: "準備しています" };
+      return { status: "open", note: "PDFを選ぶか、ドラッグ＆ドロップしてください", fix: "choose" };
+    }
+
+    case "search": {
+      if (!loaded) return { status: "locked", note: "PDFを開くと検索できます" };
+      const issue = issueAt("search");
+      if (issue) return issue;
+      if (searched) {
+        return { status: "reached", note: `「${lastSearchedQuery}」で${counter(matches.length)}件` };
+      }
+      if (elements.searchInput.value.length === 0) {
+        return { status: "open", note: "検索する文字を入力してください", fix: "search" };
+      }
+      return { status: "open", note: "「検索」を押すと結果が出ます", fix: "search" };
+    }
+
+    case "select": {
+      if (!searched) return { status: "locked", note: "検索すると選べます" };
+      if (matches.length === 0) {
+        return { status: "locked", note: "一致する文字がありません。検索する文字を見直してください", fix: "search" };
+      }
+      if (selectedIndex >= 0) {
+        return { status: "reached", note: `${counter(matches.length)}件中 ${counter(selectedIndex + 1)}件目を選択中` };
+      }
+      return { status: "open", note: `検索結果（${counter(matches.length)}件）から1件を選んでください`, fix: "results" };
+    }
+
+    case "replace": {
+      const kept = changeCount > 0 ? `（反映済みの${counter(changeCount)}件はそのままです）` : "";
+      const issue = issueAt("replace");
+      if (issue) return { ...issue, note: issue.note + kept };
+      if (!elements.editNotice.hidden) {
+        return { status: "blocked", note: elements.editNotice.textContent, fix: "replace" };
+      }
+      if (loaded && selectedIndex >= 0) {
+        return {
+          status: "open",
+          note: changeCount > 0
+            ? `選んだ箇所を置換できます（反映済み ${counter(changeCount)}件）`
+            : "選んだ箇所を置換できます（空欄なら削除）",
+          fix: "replace"
+        };
+      }
+      if (changeCount > 0) {
+        return { status: "reached", note: `編集中のPDFへ${counter(changeCount)}件反映済み。続けるには1件を選びます` };
+      }
+      if (!loaded) return { status: "locked", note: "PDFを開くと置換できます" };
+      return { status: "locked", note: "検索結果を1件選ぶと置換できます" };
+    }
+
+    case "preview": {
+      if (!loaded) return { status: "locked", note: "PDFを開くと表示できます" };
+      if (!canPreviewPdf()) {
+        return { status: "open", note: "この画面では表示できません。別タブで確かめてください", fix: "open" };
+      }
+      if (changeCount === 0) {
+        return { status: "open", note: "変更前のPDFを表示できます。置換すると編集中のPDFと見比べられます" };
+      }
+      if (previewSide === "current") {
+        return { status: "reached", note: "編集中のPDFを表示中です。内容は目で確かめてください" };
+      }
+      return { status: "open", note: "変更前を表示中です。「編集中」に切り替えて確かめられます", fix: "current" };
+    }
+
+    case "save": {
+      const issue = issueAt("save");
+      if (issue) return issue;
+      if (changeCount === 0) return { status: "locked", note: "まだ置き換えていません（変更 0件）" };
+      if (lastSavedBytes !== null && lastSavedBytes === currentBytes) {
+        return {
+          status: "requested",
+          note: `変更${counter(changeCount)}件の版のダウンロードを開始しました。保存されたファイルはブラウザのダウンロード欄で確かめてください`
+        };
+      }
+      return {
+        status: "open",
+        note: lastSavedBytes !== null
+          ? `前回の保存後に変更があります（変更 ${counter(changeCount)}件）`
+          : `変更 ${counter(changeCount)}件を保存できます`,
+        fix: "save"
+      };
+    }
+
+    default:
+      return { status: "locked", note: "" };
+  }
+}
+
+// 今いる地点。エラーで止まった地点・パスワード待ち・処理中の地点を優先する。
+function currentPoint() {
+  if (uiState === "busy") return activePoint;
+  if (uiState === "waiting") return "open";
+  if (routeIssue && !routeIssue.revised) return routeIssue.point;
+  return herePoint;
+}
+
+function renderRoute() {
+  const list = elements.routeList;
+  if (!list) return;
+
+  const states = ROUTE_POINTS.map((point) => routeState(point.id));
+  const here = currentPoint();
+  const busy = uiState === "busy";
+  // 実線は「その地点へ進めたことを今の状態で確かめられる」区間だけに使う。
+  const solid = (state) => state.status === "reached" || state.status === "requested";
+
+  list.replaceChildren();
+  ROUTE_POINTS.forEach((point, index) => {
+    const state = states[index];
+    const isCurrent = point.id === here;
+
+    const item = document.createElement("li");
+    item.className = `route__point is-${state.status}`
+      + (isCurrent ? " is-current" : "")
+      + (point.end ? " route__point--end" : "");
+    item.dataset.point = point.id;
+    item.dataset.legIn = index === 0 ? "none" : (solid(state) ? "solid" : "dotted");
+    item.dataset.legOut = index === ROUTE_POINTS.length - 1
+      ? "none"
+      : (solid(states[index + 1]) ? "solid" : "dotted");
+    if (isCurrent) item.setAttribute("aria-current", "step");
+
+    const mark = document.createElement("span");
+    mark.className = "route__mark";
+    mark.setAttribute("aria-hidden", "true");
+
+    const head = document.createElement("span");
+    head.className = "route__head";
+
+    const name = document.createElement("span");
+    name.className = "route__name";
+    name.textContent = point.end ? `${point.name}（終点）` : point.name;
+    head.append(name);
+
+    if (isCurrent) {
+      const tag = document.createElement("span");
+      tag.className = "route__here";
+      tag.textContent = "現在";
+      head.append(tag);
+    }
+
+    const status = document.createElement("span");
+    status.className = "route__status";
+    status.textContent = ROUTE_STATUS[state.status];
+    head.append(status);
+
+    const note = document.createElement("span");
+    note.className = "route__note";
+    note.textContent = state.note;
+
+    item.append(mark, head, note);
+
+    // 修正先・次の操作は、処理中でなく、実際に操作できる場合だけ示す。
+    const target = state.fix ? ROUTE_TARGETS[state.fix] : null;
+    const element = target ? target.element() : null;
+    if (!busy && element && !element.disabled) {
+      const fix = document.createElement("button");
+      fix.type = "button";
+      fix.className = "route__fix";
+      fix.dataset.target = state.fix;
+      fix.textContent = target.label;
+      item.append(fix);
+    }
+
+    list.append(item);
+  });
+}
+
+// 地点の修正先へ移る。入力済みの値は変えず、フォーカスと表示位置だけを移す。
+// 到達可否は、移った先での操作（入力・検索・選択・置換・保存）を通して評価し直される。
+elements.routeList.addEventListener("click", (event) => {
+  const button = event.target.closest(".route__fix");
+  if (!button) return;
+  const target = ROUTE_TARGETS[button.dataset.target];
+  const element = target ? target.element() : null;
+  if (!element || element.disabled) return;
+  const scrollTarget = element === elements.fileInput ? elements.picker : element;
+  scrollTarget.scrollIntoView({ block: "center" });
+  element.focus({ preventScroll: true });
+});
 
 /* -------------------------------------------------------------- イベント */
 
@@ -1013,6 +1353,7 @@ elements.passwordForm.addEventListener("submit", (event) => {
   // 入力値は画面へ残さない。保存もしない。
   elements.passwordInput.value = "";
   passwordAttempted = true;
+  herePoint = "open";
   elements.error.hidden = true;
   extractText(password);
 });
@@ -1023,6 +1364,8 @@ elements.passwordForm.addEventListener("submit", (event) => {
 // 「令和6年度で選択 → 検索欄を令和7年度へ書き換え → 検索を押さずに置換」
 // のような操作で、画面と実際の置換対象がずれるのを防ぐ。
 elements.searchInput.addEventListener("input", () => {
+  herePoint = "search";
+  reviseRouteIssue("search");
   if (elements.searchInput.value === lastSearchedQuery) {
     updateControls();
     return;
@@ -1042,6 +1385,8 @@ elements.searchForm.addEventListener("submit", (event) => {
 elements.resultsList.addEventListener("change", (event) => {
   const radio = event.target;
   if (radio && radio.name === "search-result") {
+    herePoint = "select";
+    reviseRouteIssue("results");
     selectedIndex = Number(radio.value);
     updateControls();
   }
@@ -1050,6 +1395,8 @@ elements.resultsList.addEventListener("change", (event) => {
 // 置換文字の入力中に、本体側で置換可否を判定することはしない。
 // 入力し直したら、前回の置換についての案内だけを消す。
 elements.replaceInput.addEventListener("input", () => {
+  herePoint = "replace";
+  reviseRouteIssue("replace");
   clearReplaceNotice();
   updateControls();
 });
@@ -1060,8 +1407,14 @@ elements.replaceForm.addEventListener("submit", (event) => {
   replaceSelected();
 });
 
-elements.previewOriginal.addEventListener("click", () => showPreview("original"));
-elements.previewCurrent.addEventListener("click", () => showPreview("current"));
+elements.previewOriginal.addEventListener("click", () => {
+  herePoint = "preview";
+  showPreview("original");
+});
+elements.previewCurrent.addEventListener("click", () => {
+  herePoint = "preview";
+  showPreview("current");
+});
 
 // 現在選んでいる（変更前／編集中の）PDFを、そのままブラウザの別タブで開く。
 // 開くのはBlob URLだけで、外部サイトへは送らない。

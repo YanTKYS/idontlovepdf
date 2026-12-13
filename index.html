@@ -53,6 +53,23 @@
     <span class="state__value" id="state-value">未選択</span>
   </p>
 
+  <!-- ---------------------------------------------------------- 道のり -->
+  <!-- 糸満意匠室「荒崎の先端」（itoman-arasaki-ui、MIT License）の考え方による。
+       今いる地点・進める地点・まだ進めない理由・終点（保存）を一緒に示す。
+       各地点の状態は js/app.js が画面の実際の状態から決める（履歴から推定しない）。 -->
+
+  <section class="route" id="route" aria-labelledby="route-title">
+
+    <h2 class="route__title" id="route-title">編集の道のり</h2>
+
+    <p class="route__lead">
+      検索から置換までは、何度でも繰り返せます。終点は編集済みPDFの保存です。
+    </p>
+
+    <ol class="route__list" id="route-list"></ol>
+
+  </section>
+
   <!-- ------------------------------------------------------------ 結果 -->
 
   <section class="result" id="result" aria-labelledby="result-title" hidden>

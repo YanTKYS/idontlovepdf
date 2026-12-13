@@ -186,8 +186,8 @@ body {
   --route-faint: #6b7d79;
   --route-mark:  30px;
 
-  margin-top: 20px;
-  padding: 14px 16px 16px;
+  margin-top: 12px;
+  padding: 8px 14px;
   background: var(--route-ground);
   border: 1px solid #c3d1cb;
   border-radius: 4px;
@@ -197,14 +197,133 @@ body {
 .route__title {
   margin: 0;
   font-family: "BIZ UDPMincho", "BIZ UDMincho", "Yu Mincho", "YuMincho", "Hiragino Mincho ProN", "Noto Serif JP", "MS PMincho", serif;
-  font-size: 18px;
+  font-size: 15px;
   font-weight: 700;
   line-height: 1.4;
   color: var(--route-main);
 }
 
+/* 常に見える要約：見出し・小さな道筋の印・現在地と理由を、広い画面では1行に、
+   狭い画面では折り返して収める。
+   作業領域（検索・置換・プレビュー）を押し下げないことを優先する。 */
+.route__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+}
+
+.route__track {
+  display: inline-flex;
+  align-items: center;
+}
+
+.route__dot {
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--route-main);
+  border-radius: 50%;
+  background: #ffffff;
+}
+
+.route__dot.is-reached   { background: var(--route-main); }
+.route__dot.is-locked    { border: 2px dashed var(--route-faint); }
+.route__dot.is-blocked   { border-color: var(--no); background: var(--no-bg); }
+
+.route__dot.is-current {
+  width: 14px;
+  height: 14px;
+  margin: 0 3px;
+  box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px var(--route-main);
+}
+
+.route__dot.is-current.is-blocked {
+  box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px var(--no);
+}
+
+.route__dot--end,
+.route__dot--end.is-current {
+  width: 16px;
+  height: 12px;
+  border: 0;
+  border-radius: 0;
+  background: #f0b89c;
+  clip-path: polygon(0 0, 55% 12%, 100% 50%, 55% 88%, 0 100%);
+}
+
+.route__dot--end.is-requested { background: var(--route-cape); }
+
+.route__leg {
+  flex: 0 0 auto;
+  width: 18px;
+  margin: 0 3px;
+  border-top: 2px solid var(--route-main);
+}
+
+.route__leg.is-dotted {
+  border-top: 2px dashed var(--route-faint);
+}
+
+.route__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  flex: 1 1 24em;
+  gap: 2px 8px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.route__summary .route__note {
+  display: inline;
+}
+
+.route__summary.is-blocked .route__here   { background: var(--no); }
+.route__summary.is-blocked .route__status,
+.route__summary.is-blocked .route__note   { color: var(--no); font-weight: 700; }
+.route__summary.is-locked .route__status  { color: #4f5d5a; font-weight: 400; }
+.route__summary.is-requested .route__status { color: var(--route-cape-ink); }
+
+.route__summary .route__fix {
+  margin-top: 0;
+  padding: 0 10px;
+}
+
+.route__summary.is-blocked .route__fix {
+  border-color: var(--no);
+  color: var(--no);
+}
+
+.route__next {
+  color: #3d4a48;
+}
+
+/* 詳細：全地点の状態・理由・修正先。必要なときだけ開く。 */
+.route__detail {
+  margin-top: 2px;
+}
+
+.route__detail > summary {
+  width: max-content;
+  max-width: 100%;
+  color: var(--route-main);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.route__detail > summary:focus-visible {
+  outline: 3px solid var(--route-ink);
+  outline-offset: 2px;
+}
+
+.route__detail[open] > summary {
+  margin-bottom: 4px;
+}
+
 .route__lead {
-  margin: 4px 0 12px;
+  margin: 0 0 12px;
   font-size: 13px;
   color: #3d4a48;
 }

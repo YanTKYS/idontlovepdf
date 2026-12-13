@@ -60,13 +60,29 @@
 
   <section class="route" id="route" aria-labelledby="route-title">
 
-    <h2 class="route__title" id="route-title">編集の道のり</h2>
+    <!-- 常に見える要約：小さな道筋の印と、現在地・理由・次に進める地点だけを示す。 -->
+    <div class="route__bar">
 
-    <p class="route__lead">
-      検索から置換までは、何度でも繰り返せます。終点は編集済みPDFの保存です。
-    </p>
+      <h2 class="route__title" id="route-title">編集の道のり</h2>
 
-    <ol class="route__list" id="route-list"></ol>
+      <span class="route__track" id="route-track" aria-hidden="true"></span>
+
+      <p class="route__summary" id="route-summary"></p>
+
+    </div>
+
+    <!-- 詳細：全地点の状態・理由・修正先。必要なときだけ開く。 -->
+    <details class="route__detail" id="route-detail">
+
+      <summary>各地点の状態を見る</summary>
+
+      <p class="route__lead">
+        検索から置換までは、何度でも繰り返せます。終点は編集済みPDFの保存です。
+      </p>
+
+      <ol class="route__list" id="route-list"></ol>
+
+    </details>
 
   </section>
 

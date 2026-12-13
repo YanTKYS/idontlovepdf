@@ -43,7 +43,10 @@ jobs:
 
   browser-smoke:
     name: browser smoke test
-    runs-on: ubuntu-latest
+    # ubuntu-latest（Ubuntu 26.04）には、固定しているPlaywright 1.56.1の
+    # Chromium依存パッケージのインストールが対応していないため、
+    # 対応するrunnerへ固定する。Playwrightを更新する際に見直す。
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 

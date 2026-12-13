@@ -74,6 +74,9 @@ const elements = {
   debugState:      document.getElementById("debug-state"),
   debugFont:       document.getElementById("debug-font"),
   debugMode:       document.getElementById("debug-mode"),
+  route:           document.getElementById("route"),
+  routeTrack:      document.getElementById("route-track"),
+  routeSummary:    document.getElementById("route-summary"),
   routeList:       document.getElementById("route-list")
 };
 
@@ -1252,6 +1255,81 @@ function currentPoint() {
   return herePoint;
 }
 
+// 修正先・次の操作のボタン。処理中でなく、実際に操作できる場合だけ作る。
+function routeFixButton(state, busy) {
+  const target = state.fix ? ROUTE_TARGETS[state.fix] : null;
+  const element = target ? target.element() : null;
+  if (busy || !element || element.disabled) return null;
+  const fix = document.createElement("button");
+  fix.type = "button";
+  fix.className = "route__fix";
+  fix.dataset.target = state.fix;
+  fix.textContent = target.label;
+  return fix;
+}
+
+// 常に見える要約。作業領域を圧迫しないよう、1〜2行に収める。
+//   - 小さな道筋の印（詳細と同じ実線・点線・終点の岬形。読み上げは要約文で行う）
+//   - 現在地の地点名・状態・理由（または次の条件）と、修正先のボタン
+//   - 現在地以外で、今すぐ進める地点の名前
+function renderRouteSummary(states, here, busy, solid) {
+  const track = elements.routeTrack;
+  track.replaceChildren();
+  ROUTE_POINTS.forEach((point, index) => {
+    const state = states[index];
+    if (index > 0) {
+      const leg = document.createElement("span");
+      leg.className = `route__leg is-${solid(state) ? "solid" : "dotted"}`;
+      track.append(leg);
+    }
+    const dot = document.createElement("span");
+    dot.className = `route__dot is-${state.status}`
+      + (point.id === here ? " is-current" : "")
+      + (point.end ? " route__dot--end" : "");
+    track.append(dot);
+  });
+
+  const summary = elements.routeSummary;
+  summary.replaceChildren();
+  const hereIndex = ROUTE_POINTS.findIndex((point) => point.id === here);
+  const point = ROUTE_POINTS[hereIndex];
+  const state = states[hereIndex];
+  summary.className = `route__summary is-${state.status}`;
+
+  const tag = document.createElement("span");
+  tag.className = "route__here";
+  tag.textContent = "現在";
+
+  const name = document.createElement("strong");
+  name.className = "route__name";
+  name.textContent = point.end ? `${point.name}（終点）` : point.name;
+
+  const status = document.createElement("span");
+  status.className = "route__status";
+  status.textContent = ROUTE_STATUS[state.status];
+
+  const note = document.createElement("span");
+  note.className = "route__note";
+  note.textContent = state.note;
+
+  summary.append(tag, name, status, note);
+  const fix = routeFixButton(state, busy);
+  if (fix) summary.append(fix);
+
+  // 現在地で止まっている（進めない・処理中）間は、ほかの地点を勧めない。
+  if (state.status !== "blocked" && state.status !== "busy") {
+    const next = ROUTE_POINTS
+      .filter((other, index) => index !== hereIndex && states[index].status === "open")
+      .map((other) => other.name);
+    if (next.length > 0) {
+      const more = document.createElement("span");
+      more.className = "route__next";
+      more.textContent = `次に進める: ${next.join("・")}`;
+      summary.append(more);
+    }
+  }
+}
+
 function renderRoute() {
   const list = elements.routeList;
   if (!list) return;
@@ -1261,6 +1339,8 @@ function renderRoute() {
   const busy = uiState === "busy";
   // 実線は「その地点へ進めたことを今の状態で確かめられる」区間だけに使う。
   const solid = (state) => state.status === "reached" || state.status === "requested";
+
+  renderRouteSummary(states, here, busy, solid);
 
   list.replaceChildren();
   ROUTE_POINTS.forEach((point, index) => {
@@ -1308,17 +1388,8 @@ function renderRoute() {
 
     item.append(mark, head, note);
 
-    // 修正先・次の操作は、処理中でなく、実際に操作できる場合だけ示す。
-    const target = state.fix ? ROUTE_TARGETS[state.fix] : null;
-    const element = target ? target.element() : null;
-    if (!busy && element && !element.disabled) {
-      const fix = document.createElement("button");
-      fix.type = "button";
-      fix.className = "route__fix";
-      fix.dataset.target = state.fix;
-      fix.textContent = target.label;
-      item.append(fix);
-    }
+    const fix = routeFixButton(state, busy);
+    if (fix) item.append(fix);
 
     list.append(item);
   });
@@ -1326,7 +1397,7 @@ function renderRoute() {
 
 // 地点の修正先へ移る。入力済みの値は変えず、フォーカスと表示位置だけを移す。
 // 到達可否は、移った先での操作（入力・検索・選択・置換・保存）を通して評価し直される。
-elements.routeList.addEventListener("click", (event) => {
+elements.route.addEventListener("click", (event) => {
   const button = event.target.closest(".route__fix");
   if (!button) return;
   const target = ROUTE_TARGETS[button.dataset.target];

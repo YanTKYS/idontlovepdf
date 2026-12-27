@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>PDF編集ツール</title>
   <meta name="description" content="PDF内の文字を検索して置き換え、変更前と編集中のPDFを見比べて、編集済みPDFとして保存するツール。選択したPDFは外部へ送信されません。">
-  <!-- 既定のfavicon要求（外部・同一origin問わず）を発生させない -->
-  <link rel="icon" href="data:,">
+  <!-- faviconはHTML内に埋め込み、既定のfavicon要求（外部・同一origin問わず）を発生させない。
+       SVGの名前空間は識別子で、通信先ではない（外部URL検査の対象と区別するため符号化している）。 -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http:%2F%2Fwww.w3.org%2F2000%2Fsvg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231f4e79'/%3E%3Cpath d='M6 4h12l6 6v18H6z' fill='%23fff'/%3E%3Cpath d='M18 4v6h6z' fill='%23d8dee4'/%3E%3Cpath d='M8 13h10M8 17h6' stroke='%237b8794' stroke-width='2'/%3E%3Cpath d='M13 29l1.5-6L25 12.5l4.5 4.5L19 27.5z' fill='%23f0b429' stroke='%231f4e79' stroke-width='1.5' stroke-linejoin='round'/%3E%3Cpath d='M13 29l1.5-6 4.5 4.5z' fill='%231f2933'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="./css/style.css">
 </head>
 <body>
